@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:real-call": "playwright test real-call-verification.spec.ts --reporter=line,html",
     "test:call-lab": "CALL_LAB=true playwright test call-lab.spec.ts --reporter=line,html"
   },
   "dependencies": {

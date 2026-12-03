@@ -102,13 +102,27 @@ export default function JoinMeet() {
         setMeetCode(params.meetCode);
     }, [params]);
 
-    // Apply the user's saved call defaults once on mount. The store resets to
-    // isMuted=true / isVideoOff=true on every load; we correct to their saved
-    // preference here before they interact with the toggles.
+    // Apply the user's saved call defaults once on mount, acquiring devices
+    // so the lobby preview reflects the enabled state immediately.
     useEffect(() => {
-        const { isMuted, isVideoOff, toggleMute, toggleVideo } = useMeetStore.getState();
-        if (callDefaults.getMicOn() && isMuted) toggleMute();
-        if (callDefaults.getCameraOn() && isVideoOff) toggleVideo();
+        let cancelled = false;
+        void (async () => {
+            if (callDefaults.getMicOn() && useMeetStore.getState().isMuted) {
+                const track = await usePeerStore.getState().enableMic();
+                if (!cancelled && track && useMeetStore.getState().isMuted) {
+                    useMeetStore.getState().toggleMute();
+                }
+            }
+            if (callDefaults.getCameraOn() && useMeetStore.getState().isVideoOff) {
+                const track = await usePeerStore.getState().enableCamera();
+                if (!cancelled && track && useMeetStore.getState().isVideoOff) {
+                    useMeetStore.getState().toggleVideo();
+                }
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     useEffect(() => {

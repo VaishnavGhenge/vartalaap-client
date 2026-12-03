@@ -456,9 +456,12 @@ export function useCall({ client, roomId, enabled, userName, initialAudio, initi
       }
     }
 
+    let joinRejected = false
     const handleError = (env: Envelope<ErrorData>) => {
       const code = env.data?.code
       if (code?.startsWith('ROOM_')) {
+        joinRejected = true
+        releaseJoinedWaiters()
         recordCallAttempt('error')
         import('sonner').then(({ toast }) => {
           toast.error(env.data?.message || 'This meeting is not available right now.')
@@ -558,7 +561,7 @@ export function useCall({ client, roomId, enabled, userName, initialAudio, initi
         }, { room: roomId })
 
         await waitForJoinedAfter(joinSequence)
-        if (disposed) return
+        if (disposed || joinRejected) return
 
         // If no token is present (guest via knock/admit, not email link),
         // announce knock and wait for the host to admit. The handleKnockGranted
@@ -929,7 +932,11 @@ export function useCall({ client, roomId, enabled, userName, initialAudio, initi
           // so the peer's declared media state is what separates them.
           onStall: (stall) => {
             if (disposed) return
-            if (stall.direction === 'publish' && stall.kind === 'video' && store.getState().localVideoQuality.videoHeld) return
+            if (stall.direction === 'publish') {
+              const media = useMeetStore.getState()
+              if (stall.kind === 'audio' && media.isMuted) return
+              if (stall.kind === 'video' && ((media.isVideoOff && !media.isScreenSharing) || store.getState().localVideoQuality.videoHeld)) return
+            }
             const remotePeerId = stall.sessionId ? reconciler.peerForSession(stall.sessionId) : undefined
             let expected = true
             if (stall.direction === 'subscribe') {

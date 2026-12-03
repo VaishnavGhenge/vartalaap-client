@@ -207,7 +207,7 @@ export default function MeetCall({ client, connState, reconnectAttempt, routeMee
         const handleVisibilityChange = () => {
             if (document.visibilityState !== "visible") return;
             if (cameraHwTrack?.readyState === "ended") reconcileInterruptedDevice("camera", cameraHwTrack);
-            if (micHwTrack && (micHwTrack.readyState === "ended" || micHwTrack.muted)) {
+            if (micHwTrack?.readyState === "ended") {
                 reconcileInterruptedDevice("microphone", micHwTrack);
             }
         };

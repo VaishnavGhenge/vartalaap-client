@@ -60,11 +60,13 @@ export const VideoTile = ({
     const videoOff = isLocal ? !!isVideoOff : videoHeld || (isScreenSharing ? false : !!participant?.isVideoOff);
     const muted = isLocal ? !!isMuted : !!participant?.isMuted;
     const label = isLocal ? `${name} (you)` : name;
+    const activeVideoTrackId = stream?.getVideoTracks().find((track) => track.readyState === "live")?.id ?? null;
     const [liveVideo, setLiveVideo] = useState(
         () => !!stream?.getVideoTracks().some((track) => track.readyState === "live"),
     );
-    const [playingStream, setPlayingStream] = useState<MediaStream | null>(null);
-    const showingVideo = liveVideo && playingStream === stream;
+    const [playingTrackKey, setPlayingTrackKey] = useState<string | null>(null);
+    const currentVideoKey = activeVideoTrackId ?? (stream ? "__stream__" : null);
+    const showingVideo = liveVideo && currentVideoKey !== null && playingTrackKey === currentVideoKey;
     useEffect(() => {
         const sync = () => setLiveVideo(!!stream?.getVideoTracks().some((track) => track.readyState === "live"));
         const tracks = stream?.getVideoTracks() ?? [];
@@ -139,7 +141,7 @@ export const VideoTile = ({
             {!videoOff && liveVideo && stream && (
                 <VideoStream
                     stream={stream}
-                    onPlaying={() => setPlayingStream(stream)}
+                    onPlaying={() => setPlayingTrackKey(currentVideoKey)}
                     visible={showingVideo}
                     isLocal={isLocal}
                     objectFit={isScreenSharing ? "contain" : "adaptive"}

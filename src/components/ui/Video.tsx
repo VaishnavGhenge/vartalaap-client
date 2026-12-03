@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
+import { usePeerStore } from "@/src/stores/peer";
 
 
 interface VideoProps {
@@ -34,6 +35,8 @@ function useAttachTracks<T extends HTMLMediaElement>(
     stream: MediaStream | null,
     kind: 'audio' | 'video',
 ) {
+    const attachedTracksRef = useRef<MediaStreamTrack[] | null>(null);
+
     useEffect(() => {
         const el = ref.current;
         if (!el) return;
@@ -54,6 +57,18 @@ function useAttachTracks<T extends HTMLMediaElement>(
             const current = ref.current;
             if (!current) return;
             const tracks = kind === 'audio' ? (stream?.getAudioTracks() ?? []) : (stream?.getVideoTracks() ?? []);
+            const prev = attachedTracksRef.current;
+            // Avoid resetting srcObject when a sibling track change allocates a
+            // new MediaStream wrapper around the exact same track(s) of this kind.
+            const sameTracks =
+                prev !== null &&
+                prev.length === tracks.length &&
+                tracks.every((track, i) => track === prev[i]);
+            if (sameTracks && (tracks.length === 0 ? current.srcObject === null : current.srcObject !== null)) {
+                if (current.srcObject) tryPlay(current);
+                return;
+            }
+            attachedTracksRef.current = tracks;
             // Always use the global (main window) MediaStream constructor.
             // Remote WebRTC tracks are created in the main window's RTCPeerConnection
             // context; wrapping them with the Document PiP window's MediaStream
@@ -123,7 +138,7 @@ export const VideoStream = ({stream, isLocal, objectFit = 'cover', onPlaying, vi
         style={{ visibility: visible ? 'visible' : 'hidden' }}
         className={`absolute inset-0 w-full h-full pointer-events-none ${resolvedObjectFit === 'contain' ? 'object-contain' : 'object-cover'}`}
         autoPlay
-        muted={isLocal}
+        muted
         playsInline
     />
 }
@@ -131,8 +146,15 @@ export const VideoStream = ({stream, isLocal, objectFit = 'cover', onPlaying, vi
 
 export const AudioStream = ({ stream }: { stream: MediaStream | null }) => {
     const ref = useRef<HTMLAudioElement>(null)
+    const preferredAudioOutputId = usePeerStore((s) => s.preferredAudioOutputId)
 
     useAttachTracks(ref, stream, 'audio')
+
+    useEffect(() => {
+        const el = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null
+        if (!el || !preferredAudioOutputId || typeof el.setSinkId !== 'function') return
+        el.setSinkId(preferredAudioOutputId).catch(() => {})
+    }, [preferredAudioOutputId, stream])
 
     useEffect(() => {
         const el = ref.current
