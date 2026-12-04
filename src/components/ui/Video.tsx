@@ -134,6 +134,7 @@ export const VideoStream = ({stream, isLocal, objectFit = 'cover', onPlaying, vi
 
     return <video
         ref={ref}
+        data-video-role={isLocal ? 'local' : 'remote'}
         onPlaying={onPlaying}
         style={{ visibility: visible ? 'visible' : 'hidden' }}
         className={`absolute inset-0 w-full h-full pointer-events-none ${resolvedObjectFit === 'contain' ? 'object-contain' : 'object-cover'}`}

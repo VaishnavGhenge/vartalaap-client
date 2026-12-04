@@ -143,7 +143,7 @@ export async function expectInboundMediaFlowing(
  */
 export async function expectRemoteVideoLive(
   page: Page,
-  selector = 'video:not([muted])',
+  selector = 'video[data-video-role="remote"]',
   opts: { timeoutMs?: number; meanMin?: number; varianceMin?: number } = {},
 ): Promise<void> {
   // The default is generous because the SFU's subscribe-side session is
@@ -161,7 +161,7 @@ export async function expectRemoteVideoLive(
       ({ selector, meanMin, varianceMin }) => {
         const videos = Array.from(document.querySelectorAll<HTMLVideoElement>(selector))
         for (const v of videos) {
-          if (v.muted) continue // belt-and-braces: also skip muted at runtime
+          if (v.dataset.videoRole === 'local') continue
           if (v.paused) continue
           if (v.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) continue
           if (v.videoWidth < 16 || v.videoHeight < 16) continue
