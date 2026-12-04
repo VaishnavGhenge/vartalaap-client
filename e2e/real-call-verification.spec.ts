@@ -38,8 +38,8 @@ async function expectFullMedia(page: Page, timeoutMs = 30_000) {
     expectInboundMediaFlowing(page, 'audio', { timeoutMs }),
     expectRemoteVideoLive(page, undefined, { timeoutMs }),
     expectRemoteAudioAudible(page, undefined, { timeoutMs }),
+    expect(page.getByText('Waiting for video…')).toHaveCount(0, { timeout: timeoutMs }),
   ])
-  await expect(page.getByText('Waiting for video…')).toHaveCount(0)
 }
 
 function trackPageErrors(page: Page): string[] {

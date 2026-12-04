@@ -3,7 +3,7 @@
 import { apiBearerHeaders } from '@/src/services/api/fetch'
 
 const HTTP_TIMEOUT_MS = 12_000
-const DISCONNECTED_ICE_RESTART_MS = 4_000
+const DISCONNECTED_REBUILD_MS = 6_000
 
 export interface CfTrackObject {
   location?: 'local' | 'remote'
@@ -48,7 +48,7 @@ export interface CfTransportConfig {
   extraParams: string
   iceServers: RTCIceServer[]
   onConnectionStateChange?: (state: RTCPeerConnectionState) => void
-  onIceRestartFailed?: (err: unknown) => void
+  onSustainedDisconnect?: () => void
   onIceServersError?: (err: unknown) => void
 }
 
@@ -71,8 +71,8 @@ export interface PulledTrackResult {
  *   and InvalidStateError cannot happen.
  * - Every HTTP call carries a live Authorization header and a bounded timeout,
  *   and parses errors safely even when a proxy returns non-JSON text.
- * - Transient disconnects attempt an in-place ICE restart before escalating to
- *   a full session rebuild.
+ * - Transient disconnects wait briefly for ICE recovery, then notify the
+ *   caller via onSustainedDisconnect to escalate to a clean session rebuild.
  */
 export class CloudflarePeerTransport {
   private readonly config: CfTransportConfig
@@ -86,7 +86,6 @@ export class CloudflarePeerTransport {
   private readonly pulledMids = new Map<string, string>()
   private readonly activeControllers = new Set<AbortController>()
   private disconnectTimer: ReturnType<typeof setTimeout> | null = null
-  private iceRestartInFlight = false
   private closed = false
 
   constructor(config: CfTransportConfig) {
@@ -310,47 +309,6 @@ export class CloudflarePeerTransport {
     })
   }
 
-  /**
-   * Attempts an in-place ICE restart on the existing Cloudflare session.
-   * Recovers Wi-Fi <-> cellular handoffs without tearing down the session.
-   */
-  async restartIce(): Promise<boolean> {
-    if (this.closed || this.iceRestartInFlight) return false
-    if (!this.pc || !this.sessionId || this.pc.connectionState === 'closed') return false
-    this.iceRestartInFlight = true
-    try {
-      await this.enqueue(async () => {
-        if (this.closed || !this.pc || !this.sessionId || this.pc.connectionState === 'closed') return
-        const pc = this.pc
-        const sessionId = this.sessionId
-        const offer = await pc.createOffer({ iceRestart: true })
-        await pc.setLocalDescription(offer)
-        const resp = await this.cfFetch<CfRenegotiateResponse>(
-          `/sessions/${encodeURIComponent(sessionId)}/renegotiate`,
-          {
-            method: 'PUT',
-            body: JSON.stringify({
-              sessionDescription: { type: 'offer', sdp: pc.localDescription?.sdp ?? offer.sdp },
-            }),
-          },
-        )
-        if (resp.errorCode) {
-          throw new CfApiError(resp.errorDescription || resp.errorCode, 400, resp.errorCode)
-        }
-        if (resp.sessionDescription) {
-          await pc.setRemoteDescription(new RTCSessionDescription(resp.sessionDescription))
-          await waitForStableSignaling(pc)
-        }
-      })
-      return true
-    } catch (err) {
-      this.config.onIceRestartFailed?.(err)
-      return false
-    } finally {
-      this.iceRestartInFlight = false
-    }
-  }
-
   close(): void {
     if (this.closed) return
     this.closed = true
@@ -407,7 +365,7 @@ export class CloudflarePeerTransport {
           if (state === 'connected') {
             this.clearDisconnectTimer()
           } else if (state === 'disconnected') {
-            this.scheduleDisconnectIceRestart()
+            this.scheduleSustainedDisconnect()
           } else if (state === 'failed') {
             this.clearDisconnectTimer()
           }
@@ -425,15 +383,15 @@ export class CloudflarePeerTransport {
     return this.initPromise
   }
 
-  private scheduleDisconnectIceRestart(): void {
+  private scheduleSustainedDisconnect(): void {
     if (this.disconnectTimer || this.closed) return
     this.disconnectTimer = setTimeout(() => {
       this.disconnectTimer = null
       if (this.closed || !this.pc) return
       if (this.pc.connectionState === 'disconnected') {
-        void this.restartIce()
+        this.config.onSustainedDisconnect?.()
       }
-    }, DISCONNECTED_ICE_RESTART_MS)
+    }, DISCONNECTED_REBUILD_MS)
   }
 
   private clearDisconnectTimer(): void {

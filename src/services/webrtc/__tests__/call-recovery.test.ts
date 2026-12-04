@@ -121,4 +121,22 @@ describe('call recovery scenarios', () => {
     }))
     session.close()
   })
+
+  it('escalates sustained disconnect to a session rebuild', async () => {
+    const onRepair = vi.fn()
+    const session = makeSession({ onRepair })
+
+    await session.replaceTrack('audio', makeTrack('audio'))
+    const pub1 = harness.instances[0]
+    pub1.resolvePush(0, 'cf-pub-1', 'audio-1')
+    await Promise.resolve()
+
+    pub1.emitSustainedDisconnect()
+    await vi.advanceTimersByTimeAsync(2_000)
+
+    expect(pub1.closed).toBe(true)
+    expect(harness.instances).toHaveLength(2)
+    expect(onRepair).toHaveBeenCalledWith(expect.objectContaining({ stage: 'publish', rung: 2 }))
+    session.close()
+  })
 })

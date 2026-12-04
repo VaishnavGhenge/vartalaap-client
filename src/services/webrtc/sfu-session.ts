@@ -25,7 +25,6 @@ export interface PeerTransport {
   ): Promise<PublishedTrackAck>
   pullTrack(remoteSessionId: string, trackName: string): Promise<PulledTrackResult>
   closePulledTrack(remoteSessionId: string, trackName: string): Promise<void>
-  restartIce(): Promise<boolean>
   close(): void
 }
 
@@ -101,6 +100,8 @@ export class SfuSession {
 
   private readonly subTransports = new Map<string, PeerTransport>()
   private readonly activePulls = new Set<string>()
+  private readonly pullTokens = new Map<string, number>()
+  private pullTokenCounter = 0
   private readonly pullTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly pullRepairs = new Map<string, RepairLoop>()
   private readonly pcRepairs = new Map<string, RepairLoop>()
@@ -161,6 +162,9 @@ export class SfuSession {
         onConnectionStateChange: (state) => {
           this.onPcState('pub', 'pub', 'publish', state, () => this.resetPubTracks())
         },
+        onSustainedDisconnect: () => {
+          this.pcRepair('pub', 'pub', 'publish', () => this.resetPubTracks()).schedule()
+        },
         onIceServersError: (err) => this.opts.onIceServersError?.(err),
       })
     }
@@ -182,6 +186,14 @@ export class SfuSession {
             state,
             () => this.resetSubSession(sessionId),
           )
+        },
+        onSustainedDisconnect: () => {
+          this.pcRepair(
+            `sub:${sessionId}`,
+            `sub:${sessionId.slice(0, 8)}`,
+            'subscribe',
+            () => this.resetSubSession(sessionId),
+          ).schedule()
         },
         onIceServersError: (err) => this.opts.onIceServersError?.(err),
       })
@@ -409,12 +421,14 @@ export class SfuSession {
     }
     const startedAt = Date.now()
     const key = `${sessionId}/${trackName}`
+    const token = ++this.pullTokenCounter
+    this.pullTokens.set(key, token)
     const transport = this.getOrCreateSubTransport(sessionId)
 
     callDebug.sfuSubscribeStart(sessionId, trackName)
     this.clearPullTimer(key)
     const deadTrackTimer = setTimeout(() => {
-      if (this.destroyed || this.subGenerations.get(sessionId) !== generation) return
+      if (this.destroyed || this.subGenerations.get(sessionId) !== generation || this.pullTokens.get(key) !== token) return
       this.pullTimers.delete(key)
       callDebug.sfuPullTimeout(sessionId, trackName)
       this.opts.onPullTimeout?.(sessionId, trackName)
@@ -425,14 +439,21 @@ export class SfuSession {
     this.activePulls.add(key)
 
     void transport.pullTrack(sessionId, trackName).then(({ track }) => {
-      if (this.destroyed || this.subGenerations.get(sessionId) !== generation) return
+      if (this.destroyed) return
+      const stale = this.subGenerations.get(sessionId) !== generation || this.pullTokens.get(key) !== token
+      if (stale) {
+        // Track was unsubscribed or session replaced while pull was in flight:
+        // close the newly negotiated MID on Cloudflare and never deliver it.
+        void transport.closePulledTrack(sessionId, trackName)
+        return
+      }
       this.observeSetup(startedAt)
       this.clearPullTimer(key)
       callDebug.sfuTrackArrived(sessionId, trackName, track.kind)
       this.settlePullRepair(sessionId, trackName)
       this.opts.onRemoteTrack?.(track, sessionId, trackName)
     }).catch((err) => {
-      if (this.destroyed || this.subGenerations.get(sessionId) !== generation) return
+      if (this.destroyed || this.subGenerations.get(sessionId) !== generation || this.pullTokens.get(key) !== token) return
       this.clearPullTimer(key)
       this.activePulls.delete(key)
       console.error(`[sfu] pull(${sessionId}/${trackName}) errored`, err)
@@ -539,6 +560,7 @@ export class SfuSession {
       const key = `${sessionId}/${trackName}`
       this.clearPullTimer(key)
       this.activePulls.delete(key)
+      this.pullTokens.delete(key)
     }
     this.disposeSubSession(sessionId)
     for (const trackName of names) this.startPull(sessionId, trackName)
@@ -615,9 +637,10 @@ export class SfuSession {
 
   unsubscribeTrack(sessionId: string, trackName: string): void {
     const key = `${sessionId}/${trackName}`
-    if (!this.activePulls.has(key)) return
+    if (!this.activePulls.has(key) && !this.pullTokens.has(key)) return
     callDebug.sfuUnsubscribeTrack(sessionId, trackName)
     this.activePulls.delete(key)
+    this.pullTokens.delete(key)
     this.clearPullTimer(key)
     this.pullRepairs.get(key)?.cancel()
     this.pullRepairs.delete(key)
@@ -633,6 +656,11 @@ export class SfuSession {
       if (key.startsWith(`${sessionId}/`)) {
         this.activePulls.delete(key)
         this.clearPullTimer(key)
+      }
+    }
+    for (const key of [...this.pullTokens.keys()]) {
+      if (key.startsWith(`${sessionId}/`)) {
+        this.pullTokens.delete(key)
       }
     }
     for (const [key, loop] of this.pullRepairs) {
@@ -742,6 +770,7 @@ export class SfuSession {
     for (const transport of this.subTransports.values()) transport.close()
     this.subTransports.clear()
     this.activePulls.clear()
+    this.pullTokens.clear()
     this.pushedKinds.clear()
     this.publishedMeta.clear()
     this.pushAckTimers.clear()

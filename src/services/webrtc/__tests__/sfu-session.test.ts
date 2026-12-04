@@ -91,6 +91,25 @@ describe('SfuSession — transport lifecycle & isolation', () => {
     expect(harness.instances).toHaveLength(1)
     session.close()
   })
+
+  it('does not deliver a delayed pull that was unsubscribed in flight and closes its MID', async () => {
+    const onRemoteTrack = vi.fn()
+    const session = makeSession({ onRemoteTrack })
+    await session.subscribe('cf-sess-bob', ['video'])
+    const bob = harness.instances[0]
+
+    // Unsubscribe while the pull is still pending.
+    session.unsubscribeTrack('cf-sess-bob', 'video')
+    bob.closedPulls.length = 0
+
+    // Delayed pull now resolves — must not fire onRemoteTrack and must close the MID.
+    bob.resolvePull(0, makeTrack('video'))
+    await Promise.resolve()
+
+    expect(onRemoteTrack).not.toHaveBeenCalled()
+    expect(bob.closedPulls).toEqual([{ remoteSessionId: 'cf-sess-bob', trackName: 'video' }])
+    session.close()
+  })
 })
 
 describe('SfuSession — publish, announcements & repair', () => {

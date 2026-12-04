@@ -73,7 +73,6 @@ export class FakePeerTransport implements PeerTransport {
   readonly pullCalls: PullCall[] = []
   readonly closedPulls: Array<{ remoteSessionId: string; trackName: string }> = []
   closed = false
-  iceRestarts = 0
   private sessionId: string | null = null
 
   constructor(config: CfTransportConfig) {
@@ -114,9 +113,9 @@ export class FakePeerTransport implements PeerTransport {
     this.closedPulls.push({ remoteSessionId, trackName })
   }
 
-  async restartIce(): Promise<boolean> {
-    this.iceRestarts++
-    return true
+  emitSustainedDisconnect(): void {
+    this.pc.connectionState = 'disconnected'
+    this.config.onSustainedDisconnect?.()
   }
 
   close(): void {

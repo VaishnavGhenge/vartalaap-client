@@ -185,7 +185,7 @@ describe('CloudflarePeerTransport', () => {
     transport.close()
   })
 
-  it('triggers an in-place ICE restart after sustained disconnected state', async () => {
+  it('notifies onSustainedDisconnect after 6s of disconnected state, and cancels if connected returns', async () => {
     vi.useFakeTimers()
     fetchMock
       .mockResolvedValueOnce(makeResponse(200, { sessionId: 'cf-pub-1' }))
@@ -193,27 +193,32 @@ describe('CloudflarePeerTransport', () => {
         sessionDescription: { type: 'answer', sdp: 'v=0 cf-answer' },
         tracks: [{ mid: '0', trackName: 'audio-1', location: 'local' }],
       }))
-      .mockResolvedValueOnce(makeResponse(200, {
-        sessionDescription: { type: 'answer', sdp: 'v=0 cf-ice-answer' },
-      }))
 
+    const onSustainedDisconnect = vi.fn()
     const transport = new CloudflarePeerTransport({
       prefix: 'http://api.test/sfu',
       extraParams: 'roomId=r1&peerId=p1&kind=publish',
       iceServers: [],
+      onSustainedDisconnect,
     })
 
     await transport.pushTrack('audio', { kind: 'audio', id: 'mic-1', readyState: 'live', enabled: true } as MediaStreamTrack)
     const pc = transport.peerConnection as unknown as MockRTCPeerConnection
+
+    // Brief disconnect that recovers before 6s must not trigger rebuild.
     pc.connectionState = 'disconnected'
     pc.onconnectionstatechange?.()
+    await vi.advanceTimersByTimeAsync(3_000)
+    pc.connectionState = 'connected'
+    pc.onconnectionstatechange?.()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(onSustainedDisconnect).not.toHaveBeenCalled()
 
-    await vi.advanceTimersByTimeAsync(4_500)
-    expect(fetchMock).toHaveBeenCalledTimes(3)
-    expect(fetchMock.mock.calls[2][0]).toContain('/sessions/cf-pub-1/renegotiate')
-    const body = JSON.parse(fetchMock.mock.calls[2][1].body as string)
-    expect(body.sessionDescription.type).toBe('offer')
-    expect(body.sessionDescription.sdp).toContain('ice-restart')
+    // Sustained disconnect past 6s triggers onSustainedDisconnect.
+    pc.connectionState = 'disconnected'
+    pc.onconnectionstatechange?.()
+    await vi.advanceTimersByTimeAsync(6_500)
+    expect(onSustainedDisconnect).toHaveBeenCalledOnce()
     transport.close()
   })
 })

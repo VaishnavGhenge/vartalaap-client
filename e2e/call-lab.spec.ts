@@ -1,4 +1,4 @@
-import { type BrowserContext, type Page } from '@playwright/test'
+import { type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { createCallContexts, createRoom, joinRoomWithMedia } from './helpers/call'
 import { expectInboundMediaFlowing, expectRemoteAudioAudible, expectRemoteVideoLive } from './helpers/webrtc'
@@ -10,6 +10,71 @@ const selectedProfiles = (process.env.CALL_LAB_PROFILES ?? 'baseline,control-del
   .split(',').map((value) => value.trim()).filter(Boolean) as Profile[]
 const soakMs = Number(process.env.CALL_LAB_SOAK_MS ?? 60_000)
 const sampleMs = Number(process.env.CALL_LAB_SAMPLE_MS ?? 5_000)
+const mediaMarks = {
+  joined: 'join-click',
+  video: 'first-remote-video-frame',
+  audio: 'first-remote-audio-energy',
+}
+
+async function armFirstMediaProbe(joinButton: Locator) {
+  await joinButton.evaluate((button, marks) => {
+    button.addEventListener('click', () => {
+      performance.mark(marks.joined)
+      const pcs = (window as Window & { __pcs?: Set<RTCPeerConnection> }).__pcs
+      const observedVideos = new WeakSet<HTMLVideoElement>()
+      let hasVideo = false
+      let hasAudio = false
+
+      const poll = async () => {
+        if (!hasVideo) {
+          for (const video of document.querySelectorAll('video')) {
+            if (video.dataset.videoRole === 'local' || !video.srcObject || observedVideos.has(video)) continue
+            observedVideos.add(video)
+            video.requestVideoFrameCallback(() => {
+              if (hasVideo) return
+              if (!video.isConnected || getComputedStyle(video).visibility !== 'visible') {
+                observedVideos.delete(video)
+                return
+              }
+              hasVideo = true
+              performance.mark(marks.video)
+            })
+          }
+        }
+
+        if (!hasAudio) {
+          const reports = await Promise.allSettled(Array.from(pcs ?? [], (pc) => pc.getStats()))
+          hasAudio = reports.some((report) => report.status === 'fulfilled' &&
+            Array.from(report.value.values()).some((stat) =>
+              stat.type === 'inbound-rtp' && stat.kind === 'audio' && stat.totalAudioEnergy > 0))
+          if (hasAudio) performance.mark(marks.audio)
+        }
+
+        if (!hasVideo || !hasAudio) setTimeout(poll, 50)
+      }
+
+      void poll()
+    }, { capture: true, once: true })
+  }, mediaMarks)
+}
+
+async function readFirstMediaEvents(page: Page, participant: string, startedAt: number): Promise<LabEvent[]> {
+  const { timeOrigin, marks } = await page.evaluate((names) => ({
+    timeOrigin: performance.timeOrigin,
+    marks: performance.getEntriesByType('mark')
+      .filter((entry) => names.includes(entry.name))
+      .map(({ name, startTime }) => ({ name, startTime })),
+  }), Object.values(mediaMarks))
+  const joined = marks.find(({ name }) => name === mediaMarks.joined)
+  if (!joined) return []
+
+  return marks.map(({ name, startTime }) => ({
+    event: name,
+    participant,
+    atMs: Math.round(timeOrigin + startTime - startedAt),
+    ...(name !== mediaMarks.joined && { data: { sinceJoinMs: Math.round(startTime - joined.startTime) } }),
+  }))
+}
 
 async function expectMedia(page: Page, timeoutMs = 40_000) {
   await Promise.all([
@@ -76,7 +141,8 @@ for (const profile of selectedProfiles) {
     await installScreenFixture(ctx2)
     const alice = await ctx1.newPage()
     const bob = await ctx2.newPage()
-    for (const [name, page] of [['alice', alice], ['bob', bob]] as const) {
+    const participants = [['alice', alice], ['bob', bob]] as const
+    for (const [name, page] of participants) {
       page.on('console', (message) => {
         if (message.type() === 'error' || message.type() === 'warning') mark(`console:${message.type()}`, name, message.text())
       })
@@ -94,10 +160,15 @@ for (const profile of selectedProfiles) {
       }
       const room = await createRoom()
       mark('join-start')
-      await joinRoomWithMedia(alice, room, 'Alice')
-      await joinRoomWithMedia(bob, room, 'Bob')
+      await joinRoomWithMedia(alice, room, 'Alice', armFirstMediaProbe)
+      await joinRoomWithMedia(bob, room, 'Bob', armFirstMediaProbe)
       await Promise.all([expectMedia(alice), expectMedia(bob)])
       mark('initial-media-flowing')
+      await Promise.all(participants.map(([, page]) => page.waitForFunction(
+        (marks) => marks.every((name) => performance.getEntriesByName(name, 'mark').length > 0),
+        Object.values(mediaMarks),
+        { timeout: 5_000 },
+      )))
 
       if (profile === 'network-outage') {
         mark('network-offline', 'bob')
@@ -146,8 +217,15 @@ for (const profile of selectedProfiles) {
       await Promise.all([expectMedia(alice), expectMedia(bob)])
       mark('final-media-flowing')
     } finally {
+      const mediaResults = await Promise.allSettled(participants.map(([name, page]) =>
+        readFirstMediaEvents(page, name, startedAt)))
+      for (const [index, result] of mediaResults.entries()) {
+        if (result.status === 'fulfilled') events.push(...result.value)
+        else mark('media-timing-unavailable', participants[index][0], String(result.reason))
+      }
       const cleanup = await Promise.allSettled([ctx1.close(), ctx2.close()])
       mark('cleanup-complete', undefined, cleanup.map((result) => result.status))
+      events.sort((a, b) => a.atMs - b.atMs)
       await testInfo.attach('call-lab-report', {
         body: Buffer.from(JSON.stringify({
           runId: `${startedAt}-${profile}-${testInfo.workerIndex}`,
