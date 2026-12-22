@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { X, Plus, Check } from "lucide-react";
 import {
     getBackgroundEffectPreference,
@@ -19,31 +20,17 @@ interface SettingsPanelProps {
     isVideoOff?: boolean;
 }
 
-// Simulated background used in blur/replace preview tiles — uses brand palette only
-function AbstractBg() {
+function BlurPreview({ px = 0 }: { px?: number }) {
     return (
-        <div
-            className="absolute inset-0"
-            style={{ background: "linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--brand-soft)) 100%)" }}
-        />
-    );
-}
-
-function NonePreview() {
-    return (
-        <div className="absolute inset-0 overflow-hidden">
-            <AbstractBg />
-        </div>
-    );
-}
-
-function BlurPreview({ px }: { px: number }) {
-    return (
-        <div className="absolute inset-0 overflow-hidden">
-            {/* Expand beyond tile bounds so blur doesn't darken at edges, then clip */}
-            <div className="absolute inset-[-30%]" style={{ filter: `blur(${px}px)` }}>
-                <AbstractBg />
+        <div aria-hidden className="absolute inset-0 overflow-hidden bg-[hsl(var(--brand-soft))]">
+            <div className="absolute -inset-1 bg-[hsl(var(--primary))]/40" style={{ filter: `blur(${px}px)` }}>
+                <div className="absolute left-2 top-2 grid grid-cols-2 gap-0.5">
+                    {[0, 1, 2, 3].map(n => <span key={n} className="h-4 w-3 bg-[hsl(var(--primary-foreground))]" />)}
+                </div>
+                <div className="absolute right-2 top-3 h-6 w-5 border-2 border-[hsl(var(--foreground))] bg-[hsl(var(--success))]" />
             </div>
+            <Image src="/brand/demo-host-jane.webp" alt="" width={36} height={36} unoptimized
+                className="absolute bottom-0 left-1/2 size-10 -translate-x-1/2 rounded-full object-cover" />
         </div>
     );
 }
@@ -97,9 +84,9 @@ function Tile({ label, selected, onClick, dashed, children }: TileProps) {
 }
 
 const BLUR_LEVELS: [BackgroundEffectMode, string, number][] = [
-    ["blur-subtle", "Subtle", 4],
-    ["blur-medium", "Blur", 9],
-    ["blur-strong", "Strong", 15],
+    ["blur-subtle", "Subtle", 1],
+    ["blur-medium", "Blur", 3],
+    ["blur-strong", "Strong", 8],
 ];
 
 function BackgroundEffectsGrid({ onChange }: { onChange: (pref: BackgroundEffectPreference) => void }) {
@@ -132,7 +119,7 @@ function BackgroundEffectsGrid({ onChange }: { onChange: (pref: BackgroundEffect
     return (
         <div className="flex flex-wrap gap-x-3 gap-y-4">
             <Tile label="None" selected={mode === "off"} onClick={selectNone}>
-                <NonePreview />
+                <BlurPreview />
             </Tile>
 
             {BLUR_LEVELS.map(([m, label, px]) => (
@@ -308,12 +295,10 @@ export function SettingsPanel({ onClose, isVideoOff }: SettingsPanelProps) {
                 )}
 
                 {/* ── Connection ─────────────────────────────── */}
-                <section className="flex flex-col gap-3">
-                    <h2 className="text-xs font-semibold uppercase tracking-widest text-[hsl(var(--muted-foreground))]">
-                        Connection
-                    </h2>
-                    <ConnectionDiagnostics />
-                </section>
+                <details>
+                    <summary className="cursor-pointer text-sm font-semibold">Connection details</summary>
+                    <div className="mt-3"><ConnectionDiagnostics /></div>
+                </details>
             </div>
         </aside>
     );

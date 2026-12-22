@@ -3,6 +3,8 @@ import { DeviceErrorNotice } from "@/src/components/ui/DeviceErrorNotice";
 
 import {
     PhoneOff,
+    Maximize,
+    Minimize,
     Copy,
     Check,
     Share2,
@@ -470,6 +472,20 @@ export default function MeetCall({ client, connState, reconnectAttempt, routeMee
     const togglePin = (id: string) => setPinnedId((prev) => (prev === id ? null : id));
 
     const alone = remotePeers.length === 0;
+    const immersive = remotePeers.length === 1 && !isScreenSharing && !remotePeers[0].screenSharing;
+    const [fitFrame, setFitFrame] = useState(false);
+    const [idle, setIdle] = useState(false);
+    const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const wake = useCallback(() => {
+        clearTimeout(hideTimer.current);
+        setIdle(false);
+        if (immersive && !showSettings) hideTimer.current = setTimeout(() => setIdle(true), 3500);
+    }, [immersive, showSettings]);
+    useEffect(() => {
+        wake();
+        return () => clearTimeout(hideTimer.current);
+    }, [wake]);
+
     const participantCount = remotePeers.length + 1;
     const displayMeetCode = meetCode || routeMeetCode || "—";
 
@@ -479,6 +495,7 @@ export default function MeetCall({ client, connState, reconnectAttempt, routeMee
         <VideoTile
             key="local"
             isLocal
+            isScreenSharing={isScreenSharing}
             userName={userName}
             isVideoOff={isScreenSharing ? false : isVideoOff}
             isMuted={isMuted}
@@ -518,7 +535,7 @@ export default function MeetCall({ client, connState, reconnectAttempt, routeMee
     };
 
     return (
-        <div className="call-stage flex flex-col h-dvh w-full overflow-hidden text-[hsl(var(--foreground))]">
+        <div className="dark call-stage bg-[hsl(var(--background))] flex flex-col h-dvh w-full overflow-hidden text-[hsl(var(--foreground))]">
             {/* Brief blank overlay while the OS screen-picker is open. */}
             {isPicking && <div className="fixed inset-0 z-[999] bg-[hsl(var(--background))]" aria-hidden="true" />}
 
@@ -703,107 +720,125 @@ export default function MeetCall({ client, connState, reconnectAttempt, routeMee
                 </div>
             )}
 
-            {/* ── Top bar — outside the video layout ───────────────────── */}
-            <header className="shrink-0 flex items-center justify-between gap-3 px-4 pt-4 pb-2 z-20">
-                <button
-                    type="button"
-                    onClick={handleShare}
-                    aria-label={canShare ? "Share meeting" : "Copy meeting link"}
-                    className="press glass-pill gap-2 px-3 py-1.5 text-sm
-                               hover:bg-[hsl(var(--surface-2))] transition-colors"
-                >
-                    <span className="meet-code">{displayMeetCode}</span>
-                    {copied ? (
-                        <Check className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
-                    ) : canShare ? (
-                        <Share2 className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))]" />
-                    ) : (
-                        <Copy className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))]" />
-                    )}
-                </button>
-
-                <div className="flex items-center gap-2">
-                    {isScreenSharing && (
-                        <div className="glass-pill gap-1.5 px-3 py-1.5 text-xs font-medium text-[hsl(var(--primary))]">
-                            <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            Presenting
-                        </div>
-                    )}
-                    <div className="glass-pill px-3 py-1.5 text-xs text-[hsl(var(--muted-foreground))]">
-                        {participantCount} {participantCount === 1 ? "participant" : "participants"}
-                    </div>
-                </div>
-            </header>
-
-            {/* ── Video area ───────────────────────────────────────────── */}
-            <main className="flex-1 min-h-0 flex flex-col px-3 gap-2">
-                <VideoGrid gap={8} tileAspect={16 / 9} focusKey={pinnedId} conversation>
-                    {renderLocalTile({
-                        onPin: remotePeers.length ? () => togglePin(LOCAL_TILE_ID) : undefined,
-                        isPinned: pinnedId === LOCAL_TILE_ID,
-                    })}
-                    {remotePeers.map((c) =>
-                        renderRemoteTile(c, { onPin: () => togglePin(c.id), isPinned: pinnedId === c.id }),
-                    )}
-                </VideoGrid>
-            </main>
-
-            {/* "Invite someone" hint — shown only when alone */}
-            {alone && (
-                <div className="shrink-0 flex justify-center px-4 py-2">
-                    <p className="glass-pill px-4 py-2 text-xs text-[hsl(var(--muted-foreground))]">
-                        Share the code above to invite someone
-                    </p>
-                </div>
-            )}
-
-            {/* ── Control bar — outside the video layout ────────────────── */}
-            <footer
-                className="shrink-0 flex justify-center py-3"
-                style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+            <div
+                className="call-workspace relative flex min-h-0 flex-1 flex-col"
+                data-immersive={immersive}
+                data-idle={idle && immersive}
+                data-fit={fitFrame}
+                onPointerMove={wake}
+                onPointerDown={wake}
+                onKeyDown={wake}
+                onFocus={wake}
             >
-                <div className="glass-pill gap-2 px-2 py-2 shadow-xl shadow-[hsl(var(--shadow-color))]/25">
-                    <MicButton onClickFn={handleMicToggle} action={isMuted ? "close" : "open"} />
-                    <CameraButton onClickFn={handleCameraToggle} action={isVideoOff ? "close" : "open"} />
+                <header className="shrink-0 flex items-center justify-center gap-2 px-2 pt-3 pb-2 z-20">
                     <button
                         type="button"
-                        onClick={() => setShowSettings(open => !open)}
-                        aria-expanded={showSettings}
-                        aria-controls="call-settings-panel"
-                        aria-label="Audio and video settings"
-                        title="Audio and video settings"
-                        className="ctrl-btn ctrl-btn-on size-11"
+                        onClick={handleShare}
+                        aria-label={canShare ? "Share meeting" : "Copy meeting link"}
+                        className="press glass-pill gap-2 px-3 py-1.5 text-sm
+                                   hover:bg-[hsl(var(--surface-2))] transition-colors"
                     >
-                        <Settings className="size-5" />
+                        <span className="meet-code">{displayMeetCode}</span>
+                        {copied ? (
+                            <Check className="w-3.5 h-3.5 text-[hsl(var(--primary))]" />
+                        ) : canShare ? (
+                            <Share2 className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))]" />
+                        ) : (
+                            <Copy className="w-3.5 h-3.5 text-[hsl(var(--muted-foreground))]" />
+                        )}
                     </button>
-                    {CALL_FEATURES.cameraFlip && hasMultipleCameras && !isVideoOff && !isScreenSharing && (
-                        <FlipCameraButton onClickFn={handleFlipCamera} />
-                    )}
 
-                    {CALL_FEATURES.screenShare && canScreenShare && (
+                    <div className="flex items-center gap-2">
+                        {immersive && (
+                            <button type="button" className="glass-pill size-9 justify-center cursor-pointer"
+                                aria-label={fitFrame ? "Fill screen" : "Show full video"}
+                                title={fitFrame ? "Fill screen" : "Show full video"}
+                                onClick={() => setFitFrame(!fitFrame)}>
+                                {fitFrame ? <Maximize className="size-4" /> : <Minimize className="size-4" />}
+                            </button>
+                        )}
+                        {isScreenSharing && (
+                            <div className="glass-pill gap-1.5 px-3 py-1.5 text-xs font-medium text-[hsl(var(--primary))]">
+                                <Monitor className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                Presenting
+                            </div>
+                        )}
+                        <div className="glass-pill px-3 py-1.5 text-xs text-[hsl(var(--muted-foreground))]">
+                            {participantCount} {participantCount === 1 ? "participant" : "participants"}
+                        </div>
+                    </div>
+                </header>
+
+                {/* ── Video area ───────────────────────────────────────────── */}
+                <main className="flex-1 min-h-0 flex flex-col px-3 gap-2">
+                    <VideoGrid gap={8} tileAspect={16 / 9} focusKey={pinnedId ?? remotePeers.find((peer) => peer.screenSharing)?.id} conversation={immersive}>
+                        {renderLocalTile({
+                            onPin: remotePeers.length ? () => togglePin(LOCAL_TILE_ID) : undefined,
+                            isPinned: pinnedId === LOCAL_TILE_ID,
+                        })}
+                        {remotePeers.map((c) =>
+                            renderRemoteTile(c, { onPin: () => togglePin(c.id), isPinned: pinnedId === c.id }),
+                        )}
+                    </VideoGrid>
+                </main>
+
+                {/* "Invite someone" hint — shown only when alone */}
+                {alone && (
+                    <div className="shrink-0 flex justify-center px-4 py-2">
+                        <p className="glass-pill px-4 py-2 text-xs text-[hsl(var(--muted-foreground))]">
+                            Share the code above to invite someone
+                        </p>
+                    </div>
+                )}
+
+                {/* ── Control bar ────────────────── */}
+                <footer
+                    className="shrink-0 flex justify-center py-3"
+                    style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+                >
+                    <div className="glass-pill gap-1 sm:gap-2 px-1 sm:px-2 py-2 shadow-xl shadow-[hsl(var(--shadow-color))]/25">
+                        <MicButton onClickFn={handleMicToggle} action={isMuted ? "close" : "open"} />
+                        <CameraButton onClickFn={handleCameraToggle} action={isVideoOff ? "close" : "open"} />
                         <button
                             type="button"
-                            onClick={handleScreenShare}
-                            aria-label={isScreenSharing ? "Stop sharing screen" : "Share screen"}
-                            className={`ctrl-btn h-9 w-9 sm:h-11 sm:w-11 ${isScreenSharing ? "ctrl-btn-screen" : "ctrl-btn-on"}`}
+                            onClick={() => setShowSettings(open => !open)}
+                            aria-expanded={showSettings}
+                            aria-controls="call-settings-panel"
+                            aria-label="Audio and video settings"
+                            title="Audio and video settings"
+                            className="ctrl-btn ctrl-btn-on size-11"
                         >
-                            <Monitor className="w-4 h-4 sm:w-5 sm:h-5" />
+                            <Settings className="size-5" />
                         </button>
-                    )}
+                        {CALL_FEATURES.cameraFlip && hasMultipleCameras && !isVideoOff && !isScreenSharing && (
+                            <FlipCameraButton onClickFn={handleFlipCamera} />
+                        )}
 
-                    <div className="mx-1 h-5 w-px bg-[hsl(var(--border))]" />
+                        {CALL_FEATURES.screenShare && canScreenShare && (
+                            <button
+                                type="button"
+                                onClick={handleScreenShare}
+                                aria-label={isScreenSharing ? "Stop sharing screen" : "Share screen"}
+                                className={`ctrl-btn size-11 ${isScreenSharing ? "ctrl-btn-screen" : "ctrl-btn-on"}`}
+                            >
+                                <Monitor className="w-4 h-4 sm:w-5 sm:h-5" />
+                            </button>
+                        )}
 
-                    <button
-                        type="button"
-                        onClick={handleEndCall}
-                        aria-label="Leave call"
-                        className="ctrl-btn ctrl-btn-off h-9 sm:h-11 px-4 sm:px-5 gap-1.5 rounded-full font-semibold text-sm"
-                    >
-                        <PhoneOff className="w-4 h-4 shrink-0" />
-                        <span className="hidden sm:inline">Leave</span>
-                    </button>
-                </div>
-            </footer>
+                        <div className="mx-1 h-5 w-px bg-[hsl(var(--border))]" />
+
+                        <button
+                            type="button"
+                            onClick={handleEndCall}
+                            aria-label="Leave call"
+                            className="ctrl-btn ctrl-btn-off h-11 px-3 sm:px-5 gap-1.5 rounded-full font-semibold text-sm"
+                        >
+                            <PhoneOff className="w-4 h-4 shrink-0" />
+                            <span className="hidden sm:inline">Leave</span>
+                        </button>
+                    </div>
+                </footer>
+            </div>
             {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} isVideoOff={isVideoOff} />}
         </div>
     );

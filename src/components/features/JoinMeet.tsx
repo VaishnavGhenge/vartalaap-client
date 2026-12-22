@@ -359,7 +359,7 @@ export default function JoinMeet() {
                         <div className="app-panel rounded-2xl p-5 sm:p-6">
                             <h1 className="font-display text-3xl">Ready to join?</h1>
                             <p className="mb-5 mt-2 text-sm text-[hsl(var(--muted-foreground))]">
-                                Make yourself comfortable. Check your devices, then join the conversation.
+                                Check your camera and microphone before joining.
                             </p>
                             {deviceError && (
                                 <DeviceErrorNotice
@@ -368,7 +368,7 @@ export default function JoinMeet() {
                                     onDismiss={() => setDeviceError(null)}
                                 />
                             )}
-                            <p role="status" className="mb-4 text-xs text-[hsl(var(--muted-foreground))]">
+                            <p role="status" className="mb-4 text-sm font-semibold text-[hsl(var(--foreground))]">
                                 {isMuted ? "Microphone off" : "Microphone on"} ·{" "}
                                 {isVideoOff ? "Camera off" : "Camera on"}
                             </p>
@@ -478,9 +478,7 @@ export default function JoinMeet() {
                                         {isJoining && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                                         {isJoining ? "Joining..." : "Join now"}
                                     </Button>
-                                    <p className="text-center text-xs text-[hsl(var(--muted-foreground))]">
-                                        Check your camera and microphone before joining.
-                                    </p>
+
                                 </div>
                             )}
                         </div>

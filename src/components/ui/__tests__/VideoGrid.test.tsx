@@ -29,8 +29,10 @@ describe("VideoGrid media identity", () => {
         const { rerender } = render(<VideoGrid conversation>{tiles(["alice"])}</VideoGrid>);
         const local = screen.getByTestId("local");
         const alice = screen.getByTestId("alice");
-        expect(alice.parentElement?.style.height).toBe("488px");
+        expect(alice.parentElement?.style.height).toBe("600px");
         expect(local.parentElement?.style.height).toBe("100px");
+        expect(local.parentElement).toHaveAttribute("data-floating", "true");
+        expect(alice.parentElement).toHaveAttribute("data-floating", "false");
         rerender(
             <VideoGrid conversation focusKey="alice">
                 {tiles(["alice", "bob"])}
@@ -45,6 +47,8 @@ describe("VideoGrid media identity", () => {
         );
         expect(screen.getByTestId("alice")).toBe(alice);
         expect(screen.getByTestId("local")).toBe(local);
+        expect(local.parentElement?.style.height).toBe("600px");
+        expect(alice.parentElement).toHaveAttribute("data-floating", "true");
     });
 
     it("centers an incomplete final row without remounting tiles", () => {

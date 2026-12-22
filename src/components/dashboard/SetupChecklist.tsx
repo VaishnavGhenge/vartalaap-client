@@ -84,13 +84,13 @@ export function SetupChecklist({ state }: Props) {
                     <div
                         key={it.key}
                         className={cn(
-                            "flex items-center justify-between gap-3 rounded-xl border px-4 py-3",
+                            "flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-3 sm:px-4",
                             done
                                 ? "border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]"
                                 : "border-[hsl(var(--primary))]/30 bg-[hsl(var(--primary))]/5",
                         )}
                     >
-                        <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-2">
                             <span
                                 className={cn(
                                     "flex size-7 shrink-0 items-center justify-center rounded-full",
@@ -103,19 +103,19 @@ export function SetupChecklist({ state }: Props) {
                             </span>
                             <div className="min-w-0">
                                 <p className={cn(
-                                    "truncate text-sm font-medium",
+                                    "text-sm font-medium",
                                     done ? "text-[hsl(var(--muted-foreground))] line-through" : "text-[hsl(var(--foreground))]",
                                 )}>
                                     {it.title}
                                 </p>
-                                <p className="mt-0.5 truncate text-xs text-[hsl(var(--muted-foreground))]">
+                                <p className="mt-1 text-xs leading-relaxed text-[hsl(var(--muted-foreground))]">
                                     {it.body}
                                 </p>
                             </div>
                         </div>
                         {!done && (
                             <Button asChild variant="secondary" size="sm">
-                                <Link href={it.href}>
+                                <Link href={it.href} className="ml-auto" aria-label={`Open ${it.title}`}>
                                     Open <ArrowRight className="size-3.5" />
                                 </Link>
                             </Button>

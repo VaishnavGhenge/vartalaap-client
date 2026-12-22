@@ -180,6 +180,15 @@ async function run() {
         });
 
         await page.setViewportSize({ width: 1440, height: 1000 });
+        await page.goto("/dashboard");
+        const setupLink = page.getByRole("link", { name: /open.*calendar/i });
+        await expect(setupLink).toBeVisible();
+        for (const width of [320, 390, 430, 768, 1366]) {
+            await page.setViewportSize({ width, height: 844 });
+            await expect(setupLink).toBeInViewport({ ratio: 1 });
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+        }
+        await page.setViewportSize({ width: 1440, height: 1000 });
         await page.goto("/dashboard?panel=availability");
         await expect(page.getByRole("heading", { name: "Working hours", exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: "Daily hours", exact: true })).toHaveAttribute(
