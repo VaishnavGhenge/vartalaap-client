@@ -58,16 +58,16 @@ export function UpcomingBookings({ refreshKey }: Props) {
         return <p className="text-sm text-[hsl(var(--destructive))]">{error}</p>;
     }
 
-    // Only show upcoming (future) non-cancelled bookings, sorted ascending.
     const upcoming = bookings
-        .filter((b) => b.status !== "cancelled" && new Date(b.startsAt).getTime() > nowMs - 60 * 60 * 1000)
+        .filter((b) => b.status !== "cancelled" && new Date(b.endsAt).getTime() > nowMs)
         .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
 
     if (upcoming.length === 0) {
         return (
             <div className="rounded-xl border border-dashed border-[hsl(var(--border))] bg-[hsl(var(--surface-2))] px-4 py-6 text-center">
                 <Calendar className="mx-auto mb-2 size-5 text-[hsl(var(--muted-foreground))]" />
-                <p className="text-sm text-[hsl(var(--muted-foreground))]">No upcoming bookings yet.</p>
+                <p className="text-sm text-[hsl(var(--muted-foreground))]">Your schedule is clear.</p>
+                <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">New bookings will appear here when clients choose a time.</p>
             </div>
         );
     }
@@ -97,9 +97,6 @@ export function UpcomingBookings({ refreshKey }: Props) {
 
     return (
         <div className="flex flex-col gap-5">
-            <InlineNotice icon={Info} className="text-xs">
-                Meeting rooms unlock near the session time. Cancelled bookings notify the guest automatically.
-            </InlineNotice>
             {groups.map(({ label, items }) => (
                 <div key={label} className="flex flex-col gap-2">
                     <p className="label-caps text-[hsl(var(--muted-foreground))]">{label}</p>
@@ -117,10 +114,10 @@ export function UpcomingBookings({ refreshKey }: Props) {
                             <div
                                 key={b.id}
                                 className={cn(
-                                    "relative flex items-center gap-4 overflow-hidden rounded-xl border px-4 py-3 transition-colors",
+                                    "relative flex flex-wrap items-center gap-3 overflow-hidden rounded-xl border px-3 sm:px-4 py-3 transition-colors",
                                     isLive
                                         ? "border-emerald-500/30 bg-emerald-500/5"
-                                        : imminent
+                                        : imminent || b === upcoming[0]
                                         ? "border-[hsl(var(--primary))]/30 bg-[hsl(var(--primary))]/5"
                                         : "border-[hsl(var(--border))] bg-[hsl(var(--surface-2))]",
                                 )}
@@ -154,7 +151,8 @@ export function UpcomingBookings({ refreshKey }: Props) {
                                 <div className="h-8 w-px shrink-0 bg-[hsl(var(--border))]" />
 
                                 {/* Info */}
-                                <div className="min-w-0 flex-1">
+                                <div className="min-w-0 flex-[1_1_8rem]">
+                                    {b === upcoming[0] && !isLive && <p className="mb-1 text-xs font-semibold text-[hsl(var(--primary))]">Up next</p>}
                                     <p className="truncate text-sm font-semibold text-[hsl(var(--foreground))]">
                                         {b.eventTitle ?? "Session"}
                                     </p>
@@ -163,7 +161,7 @@ export function UpcomingBookings({ refreshKey }: Props) {
                                         {durationMin > 0 && <span> · {durationMin} min</span>}
                                     </p>
                                     {!roomOpen && roomHint && (
-                                        <p className="mt-1 line-clamp-1 text-xs text-[hsl(var(--muted-foreground))]">
+                                        <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
                                             {roomHint}
                                         </p>
                                     )}
@@ -171,7 +169,7 @@ export function UpcomingBookings({ refreshKey }: Props) {
                                 </div>
 
                                 {/* Actions */}
-                                <div className="flex shrink-0 items-center gap-1">
+                                <div className="ml-auto flex shrink-0 items-center gap-1">
                                     {roomOpen ? (
                                         <Button
                                             asChild
@@ -207,6 +205,9 @@ export function UpcomingBookings({ refreshKey }: Props) {
                 </div>
             ))}
 
+            <InlineNotice icon={Info} className="text-xs">
+                Rooms open shortly before each session. Guests receive an email if you cancel.
+            </InlineNotice>
             {upcoming.length > MAX_VISIBLE && (
                 <button
                     onClick={() => setShowAll((v) => !v)}

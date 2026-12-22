@@ -78,6 +78,8 @@ export function VideoGrid({ children, gap = 12, tileAspect = 16 / 9, focusKey, c
         return () => ro.disconnect();
     }, []);
 
+    const [position, setPosition] = useState({ x: 1, y: 1 });
+    const drag = useRef<{ x: number; y: number; id: number } | null>(null);
     const count = React.Children.count(children);
     const layout = useMemo(
         () => computeLayout(count, size.w, size.h, gap, tileAspect),
@@ -90,6 +92,7 @@ export function VideoGrid({ children, gap = 12, tileAspect = 16 / 9, focusKey, c
     });
     const focused = focusKey ? kids.findIndex((child) => String(child.key) === focusKey) : -1;
     const focusIndex = focused >= 0 ? focused : conversation && count === 2 ? 1 : -1;
+    const floating = conversation && count === 2;
     const thumbnails = kids.filter((_, index) => index !== focusIndex);
     const stripHeight = Math.min(100, size.h * 0.23);
     const thumbWidth = Math.min(
@@ -104,7 +107,18 @@ export function VideoGrid({ children, gap = 12, tileAspect = 16 / 9, focusKey, c
                     top = 0,
                     width = size.w,
                     height = size.h;
-                if (focusIndex >= 0) {
+                const pip = floating && index !== focusIndex;
+                const margin = 12;
+                const topInset = Math.min(100, size.h * 0.3);
+                const bottomInset = Math.min(100, size.h * 0.3);
+                if (floating) {
+                    if (pip) {
+                        width = Math.min(160, size.w * 0.34);
+                        height = Math.min(stripHeight, width * 0.72);
+                        left = margin + position.x * (size.w - width - 2 * margin);
+                        top = topInset + position.y * (size.h - height - topInset - bottomInset);
+                    }
+                } else if (focusIndex >= 0) {
                     if (index === focusIndex) {
                         height = Math.max(0, size.h - stripHeight - gap);
                     } else {
@@ -129,7 +143,25 @@ export function VideoGrid({ children, gap = 12, tileAspect = 16 / 9, focusKey, c
                 return (
                     <div
                         key={child.key ?? index}
-                        className="call-tile-position absolute"
+                        data-floating={pip}
+                        className={pip ? "absolute z-10 touch-none cursor-grab select-none rounded-2xl shadow-xl active:cursor-grabbing" : "call-tile-position absolute"}
+                        onPointerDown={(e) => {
+                            if (!pip || !e.isPrimary || e.button !== 0 || (e.target as Element).closest("button")) return;
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            drag.current = { x: e.clientX - rect.left, y: e.clientY - rect.top, id: e.pointerId };
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                        }}
+                        onPointerMove={(e) => {
+                            const start = drag.current;
+                            if (!pip || !start || start.id !== e.pointerId || !ref.current) return;
+                            const rect = ref.current.getBoundingClientRect();
+                            const clamp = (v: number) => Math.max(0, Math.min(1, v));
+                            setPosition({
+                                x: clamp((e.clientX - rect.left - start.x - margin) / Math.max(1, size.w - width - 2 * margin)),
+                                y: clamp((e.clientY - rect.top - start.y - topInset) / Math.max(1, size.h - height - topInset - bottomInset)),
+                            });
+                        }}
+                        onLostPointerCapture={() => { drag.current = null; }}
                         style={{ left, top, width, height }}
                     >
                         {child}

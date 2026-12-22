@@ -14,7 +14,7 @@ export function ConnectionBanner({ connState, reconnectAttempt, onLeave }: Conne
     const recovering = connState === "reconnecting" || connState === "failed";
     const connecting = connState === "connecting";
     return (
-        <div className="flex min-h-11 shrink-0 items-center justify-center px-3">
+        <div className={recovering || connecting ? "flex min-h-11 shrink-0 items-center justify-center px-3" : "sr-only"}>
             <div
                 role="status"
                 aria-live="polite"

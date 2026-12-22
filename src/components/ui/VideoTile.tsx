@@ -150,7 +150,7 @@ export const VideoTile = ({
 
             {/* Media status — high-contrast badges that stay readable over bright video. */}
             {!compact && (
-                <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
+                <div className="tile-media-status absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
                     {/* Quality dot, shown only when there is something to report.
                         A green dot on every tile for the whole call is decoration:
                         it is on screen precisely when nobody needs it, and it trains
@@ -197,8 +197,6 @@ export const VideoTile = ({
                 </div>
             )}
 
-            {/* Pin / unpin button — bottom-right, visible on hover or always when pinned.
-                Kept away from the top bar (top-left) so it is always reachable. */}
             {onPin && (
                 <button
                     type="button"
@@ -207,7 +205,7 @@ export const VideoTile = ({
                         onPin();
                     }}
                     aria-label={isPinned ? "Unpin" : "Pin"}
-                    className={`absolute bottom-2.5 right-2.5 z-10 flex items-center justify-center
+                    className={`tile-pin absolute bottom-2.5 right-2.5 z-10 flex items-center justify-center
                                 w-7 h-7 rounded-full glass-pill transition-opacity cursor-pointer
                                 ${
                                     isPinned
@@ -272,7 +270,7 @@ export const VideoTile = ({
             {/* Name pill — compact tiles show initials so the pill never overflows. */}
             <div
                 aria-hidden="true"
-                className={`glass-pill absolute bottom-2 left-2 gap-1 px-2 py-0.5 ${compact ? "text-[10px]" : "text-[12px] overflow-hidden max-w-[calc(100%-1rem)]"}`}
+                className={`tile-name glass-pill absolute bottom-2 left-2 gap-1 px-2 py-0.5 ${compact ? "text-[10px]" : "text-[12px] overflow-hidden max-w-[calc(100%-1rem)]"}`}
             >
                 {speaking && !muted && !compact && (
                     <span className="flex items-end gap-[2px] h-3 shrink-0" style={{ height: 12 }}>

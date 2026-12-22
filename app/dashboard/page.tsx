@@ -76,8 +76,8 @@ const SIDEBAR_ITEMS: ReadonlyArray<{
 const PANEL_COPY: Record<PanelKey, { eyebrow: string; title: string; body: string }> = {
     overview: {
         eyebrow: "Overview",
-        title: "Your scheduling hub",
-        body: "Share your booking link, watch upcoming sessions, and pick up where you left off in setup.",
+        title: "Your schedule",
+        body: "Manage your day or start a meeting now.",
     },
     bookings: {
         eyebrow: "Bookings",
@@ -505,10 +505,10 @@ function OverviewPanel({ setup, setupLoaded, refreshKey }: {
     const showSetup = !setupLoaded || !allDone || justCompleted;
 
     return (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="flex flex-col gap-6">
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
                 {showSetup && (
-                    <PanelShell title="Get bookable">
+                    <PanelShell title="Set up your booking page">
                         {setupLoaded ? (
                             <SetupChecklist state={setup} />
                         ) : (
@@ -520,7 +520,7 @@ function OverviewPanel({ setup, setupLoaded, refreshKey }: {
                     <UpcomingBookings refreshKey={refreshKey} />
                 </PanelShell>
             </div>
-            <PanelShell title="Active sessions">
+            <PanelShell title="Meet now">
                 <ActiveSessionsPanel refreshKey={refreshKey} />
             </PanelShell>
         </div>
@@ -545,7 +545,7 @@ function ActiveSessionsPanel({ refreshKey }: { refreshKey: number }) {
                         const start = new Date(b.startsAt).getTime();
                         const end = new Date(b.endsAt).getTime();
                         // Active now or starting within 30 minutes
-                        return start <= now + 30 * 60 * 1000 && end > now;
+                        return b.status !== "cancelled" && start <= now + 30 * 60 * 1000 && end > now;
                     }),
                 );
             })
@@ -554,7 +554,7 @@ function ActiveSessionsPanel({ refreshKey }: { refreshKey: number }) {
         return () => { cancelled = true; };
     }, [refreshKey]);
 
-    if (loading || nowMs === null) {
+    if (loading) {
         return (
             <div className="flex flex-col gap-3">
                 <NewMeetingButton className="w-full" />
@@ -566,9 +566,9 @@ function ActiveSessionsPanel({ refreshKey }: { refreshKey: number }) {
     return (
         <div className="flex flex-col gap-3">
             <NewMeetingButton className="w-full" />
-            {bookings.length === 0 ? (
+            {nowMs === null || bookings.length === 0 ? (
                 <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                    No active or upcoming sessions right now.
+                    Start an instant call and share the link with a guest.
                 </p>
             ) : (
                 <div className="flex flex-col gap-2">
@@ -616,9 +616,9 @@ function ActiveSessionsPanel({ refreshKey }: { refreshKey: number }) {
 
 function PanelShell({ title, children }: { title?: string; children: React.ReactNode }) {
     return (
-        <section className="app-panel no-lift rounded-2xl p-5 sm:p-6">
+        <section className="app-panel no-lift min-w-0 rounded-2xl p-4 sm:p-6">
             {title && (
-                <p className="mb-4 text-sm font-semibold text-[hsl(var(--foreground))]">{title}</p>
+                <p className="mb-4 text-base font-semibold tracking-tight text-[hsl(var(--foreground))]">{title}</p>
             )}
             {children}
         </section>
@@ -854,7 +854,7 @@ function SettingsPanel() {
     return (
         <div className="flex flex-col gap-5">
             {/* Appearance */}
-            <section className="app-panel no-lift rounded-2xl p-5 sm:p-6">
+            <section className="app-panel no-lift min-w-0 rounded-2xl p-4 sm:p-6">
                 <p className="mb-1 text-sm font-semibold text-[hsl(var(--foreground))]">Appearance</p>
                 <p className="mb-4 text-sm text-[hsl(var(--muted-foreground))]">
                     Choose how Sessionly looks on this device.
@@ -889,7 +889,7 @@ function SettingsPanel() {
             </section>
 
             {/* Call defaults */}
-            <section className="app-panel no-lift rounded-2xl p-5 sm:p-6">
+            <section className="app-panel no-lift min-w-0 rounded-2xl p-4 sm:p-6">
                 <p className="mb-1 text-sm font-semibold text-[hsl(var(--foreground))]">Call defaults</p>
                 <p className="mb-4 text-sm text-[hsl(var(--muted-foreground))]">
                     Choose what&apos;s on when you first join a call. You can always change this in the prejoin screen.

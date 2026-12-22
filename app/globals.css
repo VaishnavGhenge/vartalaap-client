@@ -496,3 +496,39 @@ html {
         scroll-behavior: auto !important;
     }
 }
+
+.call-workspace[data-immersive="true"] {
+    > main { padding: 0; }
+    > header, > footer {
+        position: absolute;
+        inset-inline: 0;
+        z-index: 20;
+        transition: opacity 180ms ease;
+    }
+    > header { top: env(safe-area-inset-top); }
+    > footer { bottom: 0; }
+    &[data-idle="true"]:not(:has(:focus-visible)) {
+        > header, > footer, .tile-pin {
+            opacity: 0;
+            pointer-events: none;
+        }
+    }
+    [data-floating="false"] > .tile-in {
+        border-radius: 0;
+        > .tile-name { bottom: max(5.5rem, calc(5rem + env(safe-area-inset-bottom))); }
+        > .tile-media-status, > .tile-pin { top: calc(3.75rem + env(safe-area-inset-top)); }
+        > .tile-pin { bottom: auto; left: 0.625rem; right: auto; }
+    }
+    &[data-fit="false"] [data-floating="false"] video { object-fit: cover; }
+    &[data-fit="true"] [data-floating="false"] video { object-fit: contain; }
+    [data-floating="true"] {
+        video { object-fit: cover; }
+        .tile-name { display: none; }
+    }
+}
+
+@media (max-width: 359px) {
+    .call-workspace > footer .glass-pill { gap: 0.125rem; }
+    .call-workspace > footer .ctrl-btn { padding-inline: 0; width: 2.75rem; }
+    .call-workspace > header .glass-pill { padding-inline: 0.375rem; }
+}
