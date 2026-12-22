@@ -1,4 +1,4 @@
-import { expect, request, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
+import { expect, request, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test'
 import { E2E_EMAIL, E2E_PASSWORD } from '../global-setup'
 import { installPeerConnectionTracker } from './webrtc'
 
@@ -145,12 +145,14 @@ export async function joinRoom(page: Page, roomCode: string, name: string) {
   await expect(page.getByRole('button', { name: /leave call/i })).toBeVisible({ timeout: 10_000 })
 }
 
-export async function joinRoomWithMedia(page: Page, roomCode: string, name: string) {
+export async function joinRoomWithMedia(page: Page, roomCode: string, name: string, beforeJoin?: (button: Locator) => Promise<void>) {
   await gotoRoom(page, roomCode)
   await fillName(page, name)
   const camera = page.getByRole('button', { name: /turn camera on/i })
   if (await camera.isVisible()) await camera.click()
-  await page.getByRole('button', { name: /join now/i }).click()
+  const joinButton = page.getByRole('button', { name: /join now/i })
+  await beforeJoin?.(joinButton)
+  await joinButton.click()
   await expect(page.getByRole('button', { name: /leave call/i })).toBeVisible({ timeout: 15_000 })
   const microphone = page.getByRole('button', { name: /^unmute/i })
   if (await microphone.isVisible()) await microphone.click()
